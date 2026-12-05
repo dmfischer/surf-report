@@ -21,7 +21,13 @@ const MAX_TOKENS = 16_000;
 // One client for the whole process. It reads ANTHROPIC_API_KEY from the environment (server/.env via
 // `npm run dev`). Without a key it's still created; the request then fails and is caught below.
 // The SDK retries rate limits, overloads and connection errors twice by itself before throwing.
-const client = new Anthropic();
+// Created on first use, not when this module loads: the Lambda handler (src/lambda/writeup.ts) only
+// puts the key into process.env after its imports have run, and the client reads the key when it's
+// constructed. `??=` assigns only if `client` is still undefined.
+let client: Anthropic | undefined;
+function getClient(): Anthropic {
+    return (client ??= new Anthropic());
+}
 
 // Returns null on failure (logged, not thrown), like the other services, so the scheduler can keep
 // the previous write-up.
@@ -29,7 +35,7 @@ export async function generateWriteup(summary: WeekSummary): Promise<Writeup | n
     try {
         // parse() is create() plus checking the reply against WriteupSchema: the reply's text is
         // parsed into `parsed_output`, a typed object (null if it didn't fit).
-        const response = await client.messages.parse({
+        const response = await getClient().messages.parse({
             model: MODEL,
             max_tokens: MAX_TOKENS,
             // No `thinking` field: on Sonnet 5.5, leaving it out means adaptive thinking (the model

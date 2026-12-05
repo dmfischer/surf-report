@@ -168,6 +168,7 @@ function ConditionsReport() {
             timeZone={timeZone}
             onHoverTimeChange={setHoveredTime}
             ratingBands={toRatingBands(conditions.ratings)}
+            swellForecast={conditions.swellForecast}
           />
         )}
         {conditions && <RatingCaption rating={rating} isCurrent={hoveredTime === null} timeZone={timeZone} />}
@@ -197,7 +198,12 @@ function ConditionsReport() {
       <section className="card">
         <h2 className="station-name">{station.name}, {station.state}</h2>
         <p className="station-distance">{stationDistanceMiles} mi from {zipCode}</p>
-        <TideChart tideLevels={response.tideLevels} timeZone={station.timeZone} onHoverTimeChange={setHoveredTime} />
+        <TideChart
+          tideLevels={response.tideLevels}
+          timeZone={station.timeZone}
+          onHoverTimeChange={setHoveredTime}
+          swellForecast={response.swellForecast}
+        />
         {/* The buoy's latest measurement sits with the chart; the hover-driven forecast stays under the map. */}
         <SwellCaption buoy={response.buoy} reading={response.swell} timeZone={station.timeZone} />
         <SwellForecastCaption forecast={swellForecast} isCurrent={hoveredTime === null} timeZone={station.timeZone} />

@@ -36,7 +36,7 @@ function SwellCaption({ buoy, reading, timeZone }: SwellCaptionProps) {
 
     return (
         <p className="swell-caption" title={buoy.name}>
-            Swell at buoy {buoy.id} (latest, {timeFormat.format(Date.parse(reading.time))}): {swell ?? "not reported"}
+            Current swell at buoy {buoy.id} (latest, {timeFormat.format(Date.parse(reading.time))}): {swell ?? "not reported"}
             {windWaves && <> · wind waves {windWaves}</>}
         </p>
     );

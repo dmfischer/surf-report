@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import ZipCodeForm from './ZipCodeForm';
 import { getConditions } from '../services/conditions.service';
 import { getSpotConditions, getSpots } from '../services/spots.service';
 import { getWriteup } from '../services/writeup.service';
@@ -126,6 +125,16 @@ function ConditionsReport() {
     }
   }
 
+  // hardcoding to narragansett town beach for now
+  if (!isLoading && !spotsResponse) {
+    console.log("hardcoding to narragansett town beach for now");
+    handleZipCodeSubmit("02882");
+  }
+
+  if (!isLoading && !selectedSpotId) {
+    handleSpotSelect("narragansett-town-beach");
+  }
+
   // Decide what to show under the form. `station` is only set when status
   // is 'ok', so checking it also narrows away the null for TypeScript.
   let result = null;
@@ -152,6 +161,7 @@ function ConditionsReport() {
       <section className="card">
         <h2 className="station-name">{selectedSpot ? selectedSpot.name : `Surf spots near ${spotsResponse.zipCode}`}</h2>
         <p className="station-distance">{subtitle}</p>
+        {conditions && <SwellCaption buoy={conditions.buoy} reading={conditions.swell} timeZone={timeZone} />}
         {conditions && conditions.tideLevels.length > 0 && (
           <TideChart
             tideLevels={conditions.tideLevels}
@@ -161,7 +171,9 @@ function ConditionsReport() {
           />
         )}
         {conditions && <RatingCaption rating={rating} isCurrent={hoveredTime === null} timeZone={timeZone} />}
-        {conditions && <SwellCaption buoy={conditions.buoy} reading={conditions.swell} timeZone={timeZone} />}
+        {conditions && (
+          <SwellForecastCaption forecast={swellForecast} isCurrent={hoveredTime === null} timeZone={timeZone} />
+        )}
         <SpotsMap
           key={spotsResponse.zipCode}
           zipCode={spotsResponse.zipCode}
@@ -173,9 +185,6 @@ function ConditionsReport() {
           isCurrentWind={hoveredTime === null}
           timeZone={timeZone}
         />
-        {conditions && (
-          <SwellForecastCaption forecast={swellForecast} isCurrent={hoveredTime === null} timeZone={timeZone} />
-        )}
       </section>
     );
   } else if (response?.status === 'ok' && response.station && response.zipLocation) {
@@ -191,6 +200,7 @@ function ConditionsReport() {
         <TideChart tideLevels={response.tideLevels} timeZone={station.timeZone} onHoverTimeChange={setHoveredTime} />
         {/* The buoy's latest measurement sits with the chart; the hover-driven forecast stays under the map. */}
         <SwellCaption buoy={response.buoy} reading={response.swell} timeZone={station.timeZone} />
+        <SwellForecastCaption forecast={swellForecast} isCurrent={hoveredTime === null} timeZone={station.timeZone} />
         {/* key: a new zip code remounts the map so it re-centers on the new points. */}
         <StationMap
           key={zipCode}
@@ -203,7 +213,6 @@ function ConditionsReport() {
           isCurrentWind={hoveredTime === null}
           timeZone={station.timeZone}
         />
-        <SwellForecastCaption forecast={swellForecast} isCurrent={hoveredTime === null} timeZone={station.timeZone} />
       </section>
     );
   } else if (response) {
@@ -232,10 +241,10 @@ function ConditionsReport() {
 
   return (
     <>
-      <ZipCodeForm isLoading={isLoading} onSubmit={handleZipCodeSubmit} />
+      {/* <ZipCodeForm isLoading={isLoading} onSubmit={handleZipCodeSubmit} /> */}
       {errorMessage && <p className="form-error">{errorMessage}</p>}
-      {writeupPanel}
       {result}
+      {writeupPanel}
     </>
   )
 }

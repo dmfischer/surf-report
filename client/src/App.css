@@ -102,6 +102,10 @@ h1 {
   stroke: var(--accent);
 }
 
+.tide-chart .recharts-line-curve {
+  stroke: var(--swell);
+}
+
 .tide-chart .recharts-cartesian-grid line {
   stroke: var(--border);
 }
@@ -123,6 +127,11 @@ h1 {
 .tide-chart .recharts-active-dot circle {
   fill: var(--accent);
   stroke: var(--surface);
+}
+
+/* The hover dot on the swell line (TideChart's activeDot className). */
+.tide-chart .recharts-active-dot circle.swell-dot {
+  fill: var(--swell);
 }
 
 /* Recharts makes the chart focusable; hide the focus box drawn on click. */

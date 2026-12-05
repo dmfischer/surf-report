@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    // CDK apps run under Node via tsx (see cdk.json), so we only use tsc to type-check.
+    "target": "ES2022",
+    "module": "commonjs",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["bin/**/*.ts", "lib/**/*.ts"]
+}

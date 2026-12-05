@@ -1,0 +1,5 @@
+# CDK writes the synthesized CloudFormation template and bundled Lambda assets here.
+cdk.out/
+*.js
+!scripts/*.js
+*.d.ts

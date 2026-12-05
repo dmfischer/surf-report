@@ -1,0 +1,121 @@
+# Test, then deploy to AWS on every push to main.
+# One-time setup (OIDC role, repo variables, CDK bootstrap, SSM parameter): see infra/README.md.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # Also allow a manual run from the Actions tab.
+
+# Never run two deploys at once; a newer push waits for the running one to finish.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+            infra/package-lock.json
+
+      - name: Server - install, type-check, test
+        working-directory: server
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test
+
+      - name: Client - install, lint, build
+        working-directory: client
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
+      - name: Infra - install, type-check
+        working-directory: infra
+        run: |
+          npm ci
+          npx tsc --noEmit
+
+      # Hand the built site to the deploy job, so it deploys exactly what was tested.
+      - uses: actions/upload-artifact@v5
+        with:
+          name: client-dist
+          path: client/dist
+          retention-days: 7
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Lets the job request a GitHub OIDC token to assume the AWS role (no stored keys).
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            infra/package-lock.json
+
+      # CDK bundles the Lambdas from server/, so it needs server/node_modules.
+      - name: Server - install and build the startup snapshot
+        working-directory: server
+        run: |
+          npm ci
+          npm run snapshot
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: client-dist
+          path: client/dist
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      # requireSnapshot=true: fail rather than deploy Lambdas without server/snapshot/.
+      # alarmEmail is optional; an empty value means "no email subscription".
+      - name: CDK deploy
+        working-directory: infra
+        run: |
+          npm ci
+          npx cdk deploy SurfReport --require-approval never \
+            -c requireSnapshot=true \
+            -c alarmEmail="${{ vars.ALARM_EMAIL }}" \
+            --outputs-file cdk-outputs.json
+
+      # The site is uploaded here rather than by CDK (BucketDeployment); see infra/README.md.
+      - name: Upload site and invalidate index.html
+        run: |
+          SITE_BUCKET=$(jq -r '.SurfReport.SiteBucketName' infra/cdk-outputs.json)
+          DISTRIBUTION_ID=$(jq -r '.SurfReport.DistributionId' infra/cdk-outputs.json)
+
+          # 1. Hashed assets first (file names change with content, so cache them for a year).
+          #    No --delete: browsers still holding the old index.html may request old assets.
+          aws s3 sync client/dist/assets "s3://$SITE_BUCKET/assets" \
+            --cache-control "public, max-age=31536000, immutable"
+
+          # 2. Then everything else (index.html, favicon, ...), always revalidated.
+          aws s3 sync client/dist "s3://$SITE_BUCKET" \
+            --exclude "assets/*" --delete \
+            --cache-control "no-cache"
+
+          # 3. CloudFront may hold the old index.html for a moment; drop it now.
+          aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
+            --paths "/index.html" "/"

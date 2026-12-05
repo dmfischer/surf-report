@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getConditions } from '../services/conditions.service';
 import { getSpotConditions, getSpots } from '../services/spots.service';
 import { getWriteup } from '../services/writeup.service';
@@ -17,6 +17,10 @@ import SwellForecastCaption from './SwellForecastCaption';
 
 const MS_PER_HOUR = 60 * 60 * 1000;
 
+// Hardcoded starting point while the zip form is commented out: Narragansett Town Beach.
+const STARTING_ZIP = "02882";
+const STARTING_SPOT_ID = "narragansett-town-beach";
+
 // The forecast hour containing `timestamp`, or undefined if the forecast doesn't cover it.
 // Generic, so it works for both wind and swell forecasts (anything with an hourly `time`).
 // Comparing as numbers avoids "…:00Z" vs "…:00.000Z" string differences.
@@ -29,20 +33,22 @@ function findHourAt<T extends { time: string }>(forecast: T[], timestamp: number
 // and results (the tide chart, later swell and wind) render below it.
 function ConditionsReport() {
   const [errorMessage, setErrorMessage] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  // true from the start: the startup effect loads STARTING_ZIP straight away.
+  const [isLoading, setIsLoading] = useState(true);
   // Spots near the searched zip, when there are any. Otherwise `response` holds the zip-based
   // conditions (the fallback for zips with no spots defined yet).
   const [spotsResponse, setSpotsResponse] = useState<SpotsResponse | null>(null);
   // The region's weekly outlook, shown above the spots. null until loaded, or if it couldn't be.
   const [writeupResponse, setWriteupResponse] = useState<WriteupResponse | null>(null);
-  const [selectedSpotId, setSelectedSpotId] = useState<string | null>(null);
+  // These three start as handleSpotSelect(STARTING_SPOT_ID) would set them, since the effect loads it.
+  const [selectedSpotId, setSelectedSpotId] = useState<string | null>(STARTING_SPOT_ID);
   // Conditions for the selected spot, once loaded.
   const [spotConditions, setSpotConditions] = useState<SpotConditionsResponse | null>(null);
-  const [isSpotLoading, setIsSpotLoading] = useState(false);
+  const [isSpotLoading, setIsSpotLoading] = useState(true);
   // The spot whose conditions we're waiting for. If the user clicks another spot before the first
   // request finishes, the first answer must be ignored, or it could overwrite the second.
   // A ref (not state) because changing it shouldn't re-render anything; it's only read in handlers.
-  const latestSpotRequest = useRef<string | null>(null);
+  const latestSpotRequest = useRef<string | null>(STARTING_SPOT_ID);
   const [response, setResponse] = useState<ConditionsResponse | null>(null);
   // The time under the cursor on the tide chart (ms since 1970), or null when not hovering.
   // It lives here, in the parent, because siblings use it: TideChart sets it; StationMap and
@@ -53,15 +59,22 @@ function ConditionsReport() {
   // (same state in, same output), so Date.now() is called here in the event handler, not during render.
   const [loadedAt, setLoadedAt] = useState(0);
 
-  async function handleZipCodeSubmit(zipCode: string) {
-    setErrorMessage("");
-    setHoveredTime(null);
-    setSelectedSpotId(null);
-    setSpotConditions(null);
-    setIsSpotLoading(false);
-    latestSpotRequest.current = null;
+  // Clears the previous search, then loads the new one. Called by the zip form.
+  // Commented out along with <ZipCodeForm> below (unused code fails the build); restore both together.
+  // async function handleZipCodeSubmit(zipCode: string) {
+  //   setErrorMessage("");
+  //   setHoveredTime(null);
+  //   setSelectedSpotId(null);
+  //   setSpotConditions(null);
+  //   setIsSpotLoading(false);
+  //   latestSpotRequest.current = null;
+  //   setIsLoading(true);
+  //   await loadSpots(zipCode);
+  // }
 
-    setIsLoading(true);
+  // Fetches the spots (or the zip report) and stores the answer. It only sets state after its `await`,
+  // so the startup effect below can call it directly (see there).
+  async function loadSpots(zipCode: string) {
     // Start the write-up request now, alongside the spots, rather than waiting for the spots first.
     // A failure only hides the panel (logged, resolved as null), so it never breaks the spots.
     const writeupRequest = getWriteup().catch((error: unknown) => {
@@ -103,7 +116,12 @@ function ConditionsReport() {
     setErrorMessage("");
     setIsSpotLoading(true);
     latestSpotRequest.current = spotId;
+    await loadSpotConditions(spotId);
+  }
 
+  // Fetches one spot's conditions and stores them, unless another spot was picked meanwhile.
+  // Like loadSpots, it only sets state after its `await`.
+  async function loadSpotConditions(spotId: string) {
     try {
       const conditions = await getSpotConditions(spotId);
       if (latestSpotRequest.current !== spotId) {
@@ -125,15 +143,20 @@ function ConditionsReport() {
     }
   }
 
-  // hardcoding to narragansett town beach for now
-  if (!isLoading && !spotsResponse) {
-    console.log("hardcoding to narragansett town beach for now");
-    handleZipCodeSubmit("02882");
-  }
-
-  if (!isLoading && !selectedSpotId) {
-    handleSpotSelect("narragansett-town-beach");
-  }
+  // Load the starting zip and spot once, when the page first appears.
+  // An effect, not code in the render body: rendering must only describe the page, and React may render
+  // more than once, so fetches started there could repeat (or loop, if a request fails).
+  // It calls the loaders, not the handlers: the state starts out as the handlers would set it (see the
+  // useState calls), and an effect shouldn't set state before its requests answer (extra renders).
+  // The empty [] means "run once, after the first render". In dev, StrictMode runs it twice on purpose;
+  // that just fetches twice, and the second answers replace the first with the same data.
+  useEffect(() => {
+    // The rule can't tell that both loaders `await` before setting any state, and flags them anyway
+    // (even a minimal "await, then setState" function trips it). So it's off for this line only.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadSpots(STARTING_ZIP);
+    void loadSpotConditions(STARTING_SPOT_ID);
+  }, []);
 
   // Decide what to show under the form. `station` is only set when status
   // is 'ok', so checking it also narrows away the null for TypeScript.
@@ -249,6 +272,7 @@ function ConditionsReport() {
     <>
       {/* <ZipCodeForm isLoading={isLoading} onSubmit={handleZipCodeSubmit} /> */}
       {errorMessage && <p className="form-error">{errorMessage}</p>}
+      {isLoading && <p className="card">Loading spots…</p>}
       {result}
       {writeupPanel}
     </>

@@ -7,7 +7,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
-    "writeup:example": "node -e \"const fs=require('fs');fs.mkdirSync('.cache',{recursive:true});fs.copyFileSync('fixtures/example-writeup.json','.cache/writeup.json')\""
+    "writeup:example": "node -e \"const fs=require('fs');fs.mkdirSync('.cache',{recursive:true});fs.copyFileSync('fixtures/example-writeup.json','.cache/writeup.json')\"",
+    "snapshot": "tsx src/scripts/snapshot.ts"
   },
   "keywords": [],
   "author": "",

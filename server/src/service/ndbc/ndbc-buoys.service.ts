@@ -2,6 +2,8 @@ import { Buoy } from "../../model/buoy";
 import { LatLng } from "../../model/lat-lng";
 import { haversineDistanceMiles } from "../../util/geo/haversine";
 import { parseActiveStations, parseSpecFileIds } from "../../util/ndbc/ndbc";
+import { BUOYS_SNAPSHOT_FILE, isBuoySnapshot } from "../../util/snapshot/snapshot-shape";
+import { getSnapshotDir, readSnapshotJson } from "../snapshot/snapshot-file.service";
 
 const ACTIVE_STATIONS_URL = "https://www.ndbc.noaa.gov/activestations.xml";
 // Directory listing of realtime files; a <id>.spec file means the station reports waves.
@@ -16,20 +18,40 @@ let buoys: Buoy[] = [];
 
 // Loads the wave-reporting buoys. Unlike loadStations, a failure here doesn't stop the server:
 // buoys are optional, so it's logged and buoys stays empty (responses then have buoy: null).
+// With SNAPSHOT_DIR set it reads the saved snapshot first, falling back to a live fetch like loadStations.
 export async function loadBuoys(): Promise<void> {
-    try {
-        const [stationsXml, listingHtml] = await Promise.all([
-            fetchText(ACTIVE_STATIONS_URL),
-            fetchText(REALTIME_LISTING_URL),
-        ]);
+    const snapshotDir = getSnapshotDir();
+    if (snapshotDir) {
+        const parsed = await readSnapshotJson(snapshotDir, BUOYS_SNAPSHOT_FILE);
+        if (isBuoySnapshot(parsed)) {
+            buoys = parsed.buoys;
+            console.log(`Loaded ${buoys.length} NDBC wave buoys from snapshot (${parsed.generatedAt})`);
+            return;
+        }
+        if (parsed !== null) {
+            console.error(`Snapshot ${BUOYS_SNAPSHOT_FILE} doesn't have the expected shape; falling back to a live fetch`);
+        }
+    }
 
-        // activestations.xml lists ~1,350 stations, but only ~250 measure waves.
-        const specIds = parseSpecFileIds(listingHtml);
-        buoys = parseActiveStations(stationsXml).filter((buoy) => specIds.has(buoy.id.toUpperCase()));
+    try {
+        buoys = await fetchBuoys();
         console.log(`Loaded ${buoys.length} NDBC wave buoys`);
     } catch (error) {
         console.log("Failed to load NDBC buoys; continuing without them:", error);
     }
+}
+
+// Fetches the wave-reporting buoys from NDBC. Throws on failure (loadBuoys catches it).
+// Exported for src/scripts/snapshot.ts, which saves the result; the server calls loadBuoys() instead.
+export async function fetchBuoys(): Promise<Buoy[]> {
+    const [stationsXml, listingHtml] = await Promise.all([
+        fetchText(ACTIVE_STATIONS_URL),
+        fetchText(REALTIME_LISTING_URL),
+    ]);
+
+    // activestations.xml lists ~1,350 stations, but only ~250 measure waves.
+    const specIds = parseSpecFileIds(listingHtml);
+    return parseActiveStations(stationsXml).filter((buoy) => specIds.has(buoy.id.toUpperCase()));
 }
 
 export interface NearestBuoy {

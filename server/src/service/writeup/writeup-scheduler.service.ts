@@ -15,12 +15,14 @@ export function isWriteupEnabled(): boolean {
 // True while a run is in progress, so a refresh that comes due meanwhile is skipped, not run twice.
 let running = false;
 
-// Fetches every spot's conditions, asks for a write-up and saves it. Never throws: on failure the
-// previous saved copy (if any) stays in place and the next scheduled run tries again.
-export async function runWriteup(): Promise<void> {
+// Fetches every spot's conditions, asks for a write-up and saves it. Returns true only if a new
+// write-up was generated and saved (the Lambda handler throws on false so the failure shows up in
+// CloudWatch; the local scheduler ignores it). Never throws: on failure the previous saved copy (if
+// any) stays in place and the next scheduled run tries again.
+export async function runWriteup(): Promise<boolean> {
     if (running) {
         console.log("Write-up generation is already running; skipping this run");
-        return;
+        return false;
     }
     running = true;
     try {
@@ -31,15 +33,19 @@ export async function runWriteup(): Promise<void> {
         const writeup = await generateWriteup(summary);
         if (!writeup) {
             console.error("Write-up generation returned nothing; keeping the previous copy");
-            return;
+            return false;
         }
         // Stamped when generation finishes, so it's never before the scheduled time that started it.
         const generatedAt = new Date().toISOString();
         if (await saveWriteup({ region: REGION.name, generatedAt, writeup })) {
             console.log(`Write-up generated at ${generatedAt}`);
+            return true;
         }
+        // saveWriteup has already logged why it failed.
+        return false;
     } catch (err) {
         console.error("Write-up generation failed:", err);
+        return false;
     } finally {
         // `finally` runs after return and catch too, so the flag can't get stuck on.
         running = false;

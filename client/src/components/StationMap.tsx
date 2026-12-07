@@ -4,6 +4,7 @@ import { Map, Marker, NavigationControl } from "@vis.gl/react-maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Buoy, LatLng, WindForecast } from "../types/conditions";
 import { describeWind } from "../utils/wind-caption";
+import { maplibre } from "../utils/maplibre";
 import WindArrowMarker from "./WindArrowMarker";
 
 // Free vector tiles from OpenFreeMap: no API key or account needed.
@@ -42,6 +43,7 @@ function StationMap({
     return (
         <div className="station-map">
             <Map
+                mapLib={maplibre}
                 // initialViewState is only read when the map first mounts. ConditionsReport
                 // gives this component a `key`, so a new search creates a fresh map that zooms to the new points.
                 initialViewState={{

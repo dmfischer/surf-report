@@ -4,6 +4,7 @@ import type { LatLng, WindForecast } from "../types/conditions";
 import type { SpotNearby } from "../types/spots";
 import { toCompass } from "../utils/direction";
 import { describeWind } from "../utils/wind-caption";
+import { maplibre } from "../utils/maplibre";
 import WindArrowMarker from "./WindArrowMarker";
 
 // Same free OpenFreeMap tiles as StationMap.
@@ -44,6 +45,7 @@ function SpotsMap({
     return (
         <div className="spots-map">
             <Map
+                mapLib={maplibre}
                 initialViewState={{ bounds, fitBoundsOptions: { padding: 60, maxZoom: 13 } }}
                 mapStyle={MAP_STYLE_URL}
                 style={{ width: "100%", height: 400 }}

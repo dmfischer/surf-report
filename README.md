@@ -20,7 +20,7 @@ Everything except the weekly outlook works without API keys or accounts.
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org/) 22.9 or later. The server and client are separate npm projects, so install and run each one in its own terminal.
+You need [Node.js](https://nodejs.org/) 26 or later (see `.nvmrc`). The server and client are separate npm projects, so install and run each one in its own terminal.
 
 ```bash
 # Terminal 1: API server on http://localhost:3001

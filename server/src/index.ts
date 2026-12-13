@@ -35,6 +35,10 @@ function cacheControl(value: string) {
     };
 }
 
+app.get("/status", cacheControl(NO_STORE), (req: Request, res: Response) => {
+  res.json({ status: "ok" });
+});
+
 app.get("/health", cacheControl(NO_STORE), (req: Request, res: Response) => {
   res.json({ status: "ok" });
 });

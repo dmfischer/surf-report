@@ -1,4 +1,5 @@
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import type { SwellForecast, TideLevel } from "../types/conditions";
 import type { RatingBand } from "../utils/rating-bands";
 
@@ -20,7 +21,20 @@ const TIDE_OPACITY_WITH_SWELL = 0.4;
 // How solid the hover panel's (tooltip's) background is, in percent: 0 = fully see-through, 100 = solid.
 const TOOLTIP_BACKGROUND_PERCENT = 75;
 
+// Below this width (phones) the chart switches to its compact layout.
+const COMPACT_QUERY = "(max-width: 600px)";
+
+// Sizes in px. A week of "Tue, 12/29" labels needs ~500 px, so on a phone the day labels shrink to
+// the weekday ("Tue"; there's only one of each in a week) and the axes and margins give back width.
+const LAYOUT = {
+    regular: { height: 320, marginRight: 40, tideAxisWidth: 60, swellAxisWidth: 50 },
+    compact: { height: 260, marginRight: 4, tideAxisWidth: 44, swellAxisWidth: 40 },
+};
+
 function TideChart({ tideLevels, timeZone, onHoverTimeChange, ratingBands = [], swellForecast = [] }: TideChartProps) {
+    const compact = useMediaQuery(COMPACT_QUERY);
+    const layout = compact ? LAYOUT.compact : LAYOUT.regular;
+
     // Primary swell height by timestamp, so each tide point can find its hour's swell.
     // A Map lookup is quicker than searching the array for every point.
     const swellByTime = new Map(
@@ -43,7 +57,10 @@ function TideChart({ tideLevels, timeZone, onHoverTimeChange, ratingBands = [], 
 
     // Formatters that display a timestamp in the station's time zone.
     const hourFormat = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" });
-    const dayFormat = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "numeric", day: "numeric" });
+    const dayFormat = new Intl.DateTimeFormat(
+        "en-US",
+        compact ? { timeZone, weekday: "short" } : { timeZone, weekday: "short", month: "numeric", day: "numeric" },
+    );
     const fullFormat = new Intl.DateTimeFormat("en-US", {
         timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
     });
@@ -55,11 +72,11 @@ function TideChart({ tideLevels, timeZone, onHoverTimeChange, ratingBands = [], 
 
     return (
         <div className="tide-chart">
-            <ResponsiveContainer width="100%" height={320}>
+            <ResponsiveContainer width="100%" height={layout.height}>
                 {/* ComposedChart (not AreaChart) so it can mix an Area and a Line. */}
                 <ComposedChart
                     data={data}
-                    margin={{ top: 10, right: 40, bottom: 0, left: 0 }}
+                    margin={{ top: 10, right: layout.marginRight, bottom: 0, left: 0 }}
                     // Recharts tells us which data point is under the cursor (the same one the
                     // tooltip shows) as an index into `data`; we pass that point's time up.
                     onMouseMove={(state) => {
@@ -98,10 +115,12 @@ function TideChart({ tideLevels, timeZone, onHoverTimeChange, ratingBands = [], 
                         interval={0}
                         tickFormatter={(timestamp: number) => dayFormat.format(timestamp)}
                     />
-                    <YAxis unit=" ft" width={60} />
+                    <YAxis unit=" ft" width={layout.tideAxisWidth} />
                     {/* A second scale on the right: swell height isn't the same kind of feet as tide
                         (feet above low water), and is often larger. Series pick their axis by yAxisId. */}
-                    {hasSwell && <YAxis yAxisId="swell" orientation="right" unit=" ft" width={50} />}
+                    {hasSwell && (
+                        <YAxis yAxisId="swell" orientation="right" unit=" ft" width={layout.swellAxisWidth} />
+                    )}
                     <Tooltip
                         labelFormatter={(timestamp) => fullFormat.format(timestamp as number)}
                         // Called once per series; `name` is the series' name prop.
